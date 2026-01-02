@@ -1,9 +1,13 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using System.Numerics;
 using Content.Goobstation.Maths.FixedPoint;
 using Content.Server.Administration.Logs;
 using Content.Server.Audio;
 using Content.Server.Body.Systems;
+using Content.Server.Cargo.Systems;
+using Content.Server.Chat.Systems;
+using Content.Server.Construction.Components;
 using Content.Server.DeviceLinking.Systems;
 using Content.Server.DoAfter;
 using Content.Server.Explosion.EntitySystems;
@@ -12,10 +16,14 @@ using Content.Server.Hands.Systems;
 using Content.Server.Kitchen.Components;
 using Content.Server.Lightning;
 using Content.Server.Nutrition;
+using Content.Server.Nutrition.Components;
 using Content.Server.Popups;
 using Content.Server.Power.EntitySystems;
+using Content.Server.Temperature.Components;
 using Content.Server.Temperature.Systems;
-using Content.Server.Toolshed.Commands.Misc;
+using Content.Server.Toolshed.Commands;
+using Content.Server.Coordinates;
+using Content.Server.Vocalization.Systems;
 using Content.Shared._NF.Kitchen.Components;
 using Content.Shared.Cargo;
 using Content.Shared.Chat;
@@ -52,6 +60,7 @@ using Content.Shared.NameModifier.EntitySystems;
 using Content.Shared.Nutrition.Components;
 using Content.Shared.Popups;
 using Content.Shared.Power;
+using Content.Shared.Speech.Components;
 using Content.Shared.Stacks;
 using Content.Shared.Tag;
 using Content.Shared.Temperature.Components;
@@ -62,6 +71,7 @@ using Robust.Server.GameObjects;
 using Robust.Shared.Audio;
 using Robust.Shared.Audio.Systems;
 using Robust.Shared.Containers;
+using Robust.Shared.Map;
 using Robust.Shared.Player;
 using Robust.Shared.Prototypes;
 using Robust.Shared.Random;
@@ -71,7 +81,7 @@ namespace Content.Server.Kitchen.EntitySystems;
 
 public sealed partial class DeepFryerSystem : SharedDeepFryerSystem
 {
-    [Dependency] private readonly SharedEntityEffectsSystem _entityEffects = default!;
+    [Dependency] private readonly EntityEffectSystem _entityEffects = default!;
     [Dependency] private readonly DoAfterSystem _doAfter = default!;
     [Dependency] private readonly DamageableSystem _damageableSystem = default!;
     [Dependency] private readonly BodySystem _bodySystem = default!;
@@ -104,11 +114,12 @@ public sealed partial class DeepFryerSystem : SharedDeepFryerSystem
     [Dependency] private readonly PopupSystem _popup = default!;
     [Dependency] private readonly MobStateSystem _mobState = default!;
     [Dependency] private readonly PuddleSystem _puddle = default!;
+    [Dependency] private readonly ChatSystem _chat = default!;
+    [Dependency] private readonly SharedTransformSystem _transform = default!;
 
     private static readonly string CookingDamageType = "Heat";
-    private static readonly float CookingDamageAmount = 10.0f;
+    private static readonly float CookingDamageAmount = 5.0f;
     private static readonly float PvsWarningRange = 0.5f;
-    private static readonly float ThrowMissChance = 0.25f;
     private static readonly int MaximumCrispiness = 2;
     private static readonly float BloodToProteinRatio = 0.1f;
     private static readonly string MobFlavorMeat = "meaty";
@@ -147,7 +158,7 @@ public sealed partial class DeepFryerSystem : SharedDeepFryerSystem
         SubscribeLocalEvent<DeepFriedComponent, PriceCalculationEvent>(OnPriceCalculation);
         SubscribeLocalEvent<DeepFriedComponent, FoodSlicedEvent>(OnSliceDeepFried);
     }
-    //gets information for the UI
+
      private void UpdateUserInterface(EntityUid uid, DeepFryerComponent component)
     {
         var state = new DeepFryerBoundUserInterfaceState(
@@ -230,6 +241,7 @@ public sealed partial class DeepFryerSystem : SharedDeepFryerSystem
     /// <summary>
     ///     This takes care of anything that would happen to an item with or
     ///     without enough oil.
+    ///     Rename to CookEntity at this point.
     /// </summary>
     private void CookItem(EntityUid uid, DeepFryerComponent component, EntityUid item)
     {
@@ -252,13 +264,19 @@ public sealed partial class DeepFryerSystem : SharedDeepFryerSystem
         }
 
         // Damage non-food items and mobs.
-        if ((!HasComp<EdibleComponent>(item) || HasComp<MobStateComponent>(item)) &&
+        // They also should scream and some of the oil should splash out.
+        if ((!HasComp<FoodComponent>(item) || HasComp<MobStateComponent>(item)) &&
             TryComp<DamageableComponent>(item, out var damageableComponent))
         {
             var damage = new DamageSpecifier(_prototype.Index<DamageTypePrototype>(CookingDamageType),
                 CookingDamageAmount);
 
             var result = _damageableSystem.TryChangeDamage(item, damage, origin: uid);
+
+            var fryerPosition = Transform(uid).Coordinates;
+
+            _chat.TryEmoteWithoutChat(item, "Scream");
+            _puddle.TrySplashSpillAt(uid, fryerPosition, component.Solution.SplitSolution(20), out var puddleUid);
         }
     }
 
@@ -267,7 +285,7 @@ public sealed partial class DeepFryerSystem : SharedDeepFryerSystem
     /// </summary>
     private void BurnItem(EntityUid uid, DeepFryerComponent component, EntityUid item)
     {
-        if (HasComp<EdibleComponent>(item) &&
+        if (HasComp<FoodComponent>(item) &&
             !HasComp<MobStateComponent>(item) &&
             MetaData(item).EntityPrototype?.ID != component.CharredPrototype)
         {
@@ -317,20 +335,21 @@ public sealed partial class DeepFryerSystem : SharedDeepFryerSystem
         if (TryComp<DeepFrySpawnComponent>(item, out var deepFriable))
         {
             deepFriable.Cycles--;
-            if (deepFriable.Cycles <= 0)
+            if (deepFriable.Cycles > 0)
             {
-                // Get oil volume to spawn before deleting item.
-                var friableVolume = GetOilAndWasteVolumeForItem(uid, component, item);
-
-                var spawn = Spawn(deepFriable.Output, Transform(uid).Coordinates);
-                EnsureComp<PreventCrispingComponent>(spawn);
-                _container.Insert(spawn, component.Storage);
-                Del(item);
-
-                // Reduce volume, replace waste
-                component.Solution.RemoveSolution(friableVolume);
-                component.WasteToAdd += friableVolume;
+                return;
             }
+            // Get oil volume to spawn before deleting item.
+            var friableVolume = GetOilAndWasteVolumeForItem(uid, component, item);
+
+            var spawn = Spawn(deepFriable.Output, Transform(uid).Coordinates);
+            EnsureComp<PreventCrispingComponent>(spawn);
+            _container.Insert(spawn, component.Storage);
+            Del(item);
+
+            // Reduce volume, replace waste
+            component.Solution.RemoveSolution(friableVolume);
+            component.WasteToAdd += friableVolume;
             return;
         }
         else if (TryComp<PreventCrispingComponent>(item, out var blacklist))
@@ -378,7 +397,7 @@ public sealed partial class DeepFryerSystem : SharedDeepFryerSystem
         // just in case the attempt is relevant to any system in the future.
         //
         // The blacklist overrides all.
-        if (_whitelist.CheckBoth(item, component.Blacklist))
+        if (_whitelist.IsWhitelistPass(component.Blacklist, item))
         {
             _popupSystem.PopupEntity(
                 Loc.GetString("deep-fryer-blacklist-item-failed",
@@ -465,23 +484,22 @@ public sealed partial class DeepFryerSystem : SharedDeepFryerSystem
                 $"{ToPrettyString(uid)} did not have a {component.SolutionName} solution container. It has been created.");
         foreach (var reagent in component.Solution.Contents.ToArray())
         {
-            //JJ Comment - not sure this works. Need to check if Reagent.ToString is correct.
             _prototype.TryIndex<ReagentPrototype>(reagent.Reagent.ToString(), out var proto);
 
-
-            // Apply each unsafe oil effect to the deep fryer
+            var effectsArgs = new EntityEffectReagentArgs(uid,
+                EntityManager,
+                null,
+                component.Solution,
+                reagent.Quantity,
+                proto!,
+                null,
+                1f);
             foreach (var effect in component.UnsafeOilVolumeEffects)
             {
-                // Let the effect system handle conditions and application
-                _entityEffects.TryApplyEffect(
-                    target: uid,              // The deep fryer itself
-                    effect: effect,
-                    scale: reagent.Quantity.Float(),  // Use reagent quantity as scale
-                    user: null                // No specific user caused this
-                );
+                if (!effect.ShouldApply(effectsArgs, _random))
+                    continue;
+                effect.Effect(effectsArgs);
             }
-
-
         }
     }
 
@@ -521,6 +539,7 @@ public sealed partial class DeepFryerSystem : SharedDeepFryerSystem
         _container.EmptyContainer(component.Storage, true);
     }
 
+    //Add dunking event thing here, but code it elsewhere.
     /// <summary>
     ///     Allow thrown items to land in a basket.
     /// </summary>
@@ -532,6 +551,18 @@ public sealed partial class DeepFryerSystem : SharedDeepFryerSystem
         if (!CanInsertItem(uid, component, args.Thrown) ||
             !_container.Insert(args.Thrown, component.Storage))
         {
+
+            //If the machine is powered and has oil to cook in, a damageable mob will be damaged when thrown in.
+            //Audio will also be played, a splash of oil will appear and the hurt mob will scream.
+            if (HasBubblingOil(uid, component) &&
+                HasComp<MobStateComponent>(args.Thrown) &&
+                HasComp<DamageableComponent>(args.Thrown))
+            {
+
+                CookItem(uid, component, args.Thrown);
+                _audio.PlayPvs(component.SoundInsertItem, uid, AudioParamsInsertRemove);
+                return;
+            }
             _popupSystem.PopupEntity(
                 Loc.GetString("deep-fryer-thrown-missed"),
                 uid);
@@ -658,12 +689,12 @@ public sealed partial class DeepFryerSystem : SharedDeepFryerSystem
         if (!_solutionContainer.TryGetSolution(uid, component.Solution.Name, out var solution))
             return;
 
-        _solutionTransfer.Transfer(new SolutionTransferData(user,
+        _solutionTransfer.Transfer(user,
             uid,
             solution.Value,
             heldItem.Value,
             heldSolution.Value,
-            transferAmount));
+            transferAmount);
 
         // UI update is not necessary here, because the solution change event handles it.
     }

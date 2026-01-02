@@ -5,28 +5,33 @@ using Robust.Client.Graphics;
 using Robust.Client.UserInterface.CustomControls;
 using Robust.Client.UserInterface.XAML;
 using System.Numerics;
+using Content.Client.UserInterface.Controls;
+using Content.Goobstation.Maths.FixedPoint;
 using Content.Shared.Kitchen.UI;
+using Robust.Client.UserInterface.Controls;
 
 namespace Content.Client.Kitchen.UI
 {
     [GenerateTypedNameReferences]
-    [Access(typeof(DeepFryerBoundUserInterface))]
-    public sealed partial class DeepFryerWindow : DefaultWindow
+    public sealed partial class DeepFryerMenu : FancyWindow
     {
+
         [Dependency] private readonly IEntityManager _entityManager = default!;
 
-        private static readonly Color WarningColor = Color.FromHsv(new Vector4(0.0f, 1.0f, 0.8f, 1.0f));
+        private static readonly Color WarningColor = Color.FromHsv(new Robust.Shared.Maths.Vector4(0.0f, 1.0f, 0.8f, 1.0f));
 
-        public DeepFryerWindow()
+        public DeepFryerMenu()
         {
             RobustXamlLoader.Load(this);
             IoCManager.InjectDependencies(this);
+
+            //IENUM for prototypes for monument go here, i guess that covers the previews?
         }
 
         public void UpdateState(DeepFryerBoundUserInterfaceState state)
         {
-            OilLevel.Value = (float) state.OilLevel;
-            OilPurity.Value = (float) state.OilPurity;
+            OilPurity.Value = (float)state.OilPurity;
+            OilLevel.Value = (float)state.OilLevel;
 
             if (state.OilPurity < state.FryingOilThreshold)
             {
@@ -36,6 +41,7 @@ namespace Content.Client.Kitchen.UI
 
                     var oilPurityStyle = (StyleBoxFlat) OilPurity.ForegroundStyleBoxOverride;
                     oilPurityStyle.BackgroundColor = WarningColor;
+
                 }
             }
             else
@@ -53,11 +59,11 @@ namespace Content.Client.Kitchen.UI
 
                 // Duplicated from MicrowaveBoundUserInterface.cs: keep an eye on that file for when it changes.
                 Texture? texture;
-                if (_entityManager.TryGetComponent(entity, out IconComponent? iconComponent))
+                if (_entityManager.TryGetComponent<IconComponent>(entity, out var iconComponent))
                 {
                     texture = _entityManager.System<SpriteSystem>().GetIcon(iconComponent);
                 }
-                else if (_entityManager.TryGetComponent(entity, out SpriteComponent? spriteComponent))
+                else if (_entityManager.TryGetComponent<SpriteComponent>(entity, out var spriteComponent))
                 {
                     texture = spriteComponent.Icon?.Default;
                 }

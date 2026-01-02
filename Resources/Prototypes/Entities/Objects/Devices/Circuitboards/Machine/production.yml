@@ -1489,3 +1489,17 @@
       stackRequirements:
         Manipulator: 4
 # Shitmed Change End
+
+- type: entity
+  id: DeepFryerMachineCircuitboard
+  parent: BaseMachineCircuitboard
+  name: deep fryer machine board
+  components:
+  - type: Sprite
+    state: service
+  - type: MachineBoard
+    prototype: KitchenDeepFryer
+    stackRequirements:
+      Steel: 4
+      Glass: 2
+      Cable: 5

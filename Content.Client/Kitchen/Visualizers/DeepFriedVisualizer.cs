@@ -11,9 +11,9 @@ namespace Content.Client.Kitchen.Visualizers;
 public sealed class DeepFriedVisualizerSystem : VisualizerSystem<DeepFriedComponent>
 {
     [Dependency] private readonly SharedAppearanceSystem _appearance = default!;
+    [Dependency] private readonly SpriteSystem _sprite = default!;
 
     private const string FriedShader = "Crispy";
-    private const string SpectralShader = "Spectral";
 
     public override void Initialize()
     {
@@ -35,7 +35,9 @@ public sealed class DeepFriedVisualizerSystem : VisualizerSystem<DeepFriedCompon
         // End Frontier
 
         for (var i = 0; i < args.Sprite.AllLayers.Count(); ++i)
+        {
             args.Sprite.LayerSetShader(i, shader); // Frontier: ShaderName<crispinessLevels.Shader
+        }
     }
 
     private void OnHeldVisualsUpdated(EntityUid uid, DeepFriedComponent component, HeldVisualsUpdatedEvent args)
@@ -56,7 +58,7 @@ public sealed class DeepFriedVisualizerSystem : VisualizerSystem<DeepFriedCompon
 
         foreach (var key in args.RevealedLayers)
         {
-            if (!sprite.LayerMapTryGet(key, out var index) || sprite[index] is not Layer layer)
+            if (!_sprite.LayerMapTryGet((args.User, sprite), key, out var index, true) || sprite[index] is not Layer layer)
                 continue;
 
             sprite.LayerSetShader(index, shader); // Frontier: ShaderName<shader
@@ -81,7 +83,7 @@ public sealed class DeepFriedVisualizerSystem : VisualizerSystem<DeepFriedCompon
 
         foreach (var key in args.RevealedLayers)
         {
-            if (!sprite.LayerMapTryGet(key, out var index) || sprite[index] is not Layer layer)
+            if (!_sprite.LayerMapTryGet((args.Equipee, sprite), key, out var index, true) || sprite[index] is not Layer layer)
                 continue;
 
             sprite.LayerSetShader(index, shader); // Frontier: ShaderName<shader

@@ -67,7 +67,7 @@ public sealed partial class DeepFryerSystem
             RemComp<RottingComponent>(mob);
 
             // Ensure it's Food here, so it passes the whitelist.
-            var mobFoodComponent = EnsureComp<EdibleComponent>(mob);
+            var mobFoodComponent = EnsureComp<FoodComponent>(mob);
             if (!_solutionContainer.EnsureSolutionEntity(mob, mobFoodComponent.Solution, out var alreadyHadFood, out var mobFood))
                 return false;
 
@@ -108,6 +108,7 @@ public sealed partial class DeepFryerSystem
         return false;
     }
 
+
     /// <summary>
     ///     Make an item actually edible.
     /// </summary>
@@ -139,7 +140,7 @@ public sealed partial class DeepFryerSystem
             paperComponent.Content = stringBuilder.ToString();
         }
 
-        var foodComponent = EnsureComp<EdibleComponent>(item);
+        var foodComponent = EnsureComp<FoodComponent>(item);
         var extraSolution = new Solution();
         if (TryComp(item, out FlavorProfileComponent? flavorProfileComponent))
         {

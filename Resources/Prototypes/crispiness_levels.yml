@@ -1,0 +1,11 @@
+﻿# Default crispiness set, used for deep frier
+- type: crispinessLevelSet
+  id: Crispy
+  levels:
+  - name: deep-fried-crispy-item
+    examineText: deep-fried-crispy-item-examine
+  - name: deep-fried-fried-item
+    examineText: deep-fried-fried-item-examine
+  - name: deep-fried-burned-item
+    examineText: deep-fried-burned-item-examine
+  visual: Fried

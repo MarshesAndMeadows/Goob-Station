@@ -182,7 +182,7 @@ namespace Content.Server.Kitchen.Components
         /// What is the temperature of the vat when the deep fryer is powered?
         /// </summary>
         [DataField]
-        public float PoweredTemperature = 550.0f;
+        public float PoweredTemperature = 425.0f;
 
         /// <summary>
         /// How many entities can this deep fryer hold?

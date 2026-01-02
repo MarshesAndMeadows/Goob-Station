@@ -47,20 +47,22 @@ public sealed partial class DeepFryerSystem
                     //JJ Comment - this code block makes the Linter fail, and doesn't seem to be necessary with the changes I made.
                     foreach (var reagent in component.Solution.Contents.ToArray())
                     {
+                        // Apply each unsafe oil effect to the deep fryer
                         _prototype.TryIndex<ReagentPrototype>(reagent.Reagent.ToString(), out var proto);
 
-                        // Apply each unsafe oil effect to the deep fryer
+                        var effectsArgs = new EntityEffectReagentArgs(uid,
+                            EntityManager,
+                            null,
+                            component.Solution,
+                            reagent.Quantity,
+                            proto!,
+                            null,
+                            1f);
                         foreach (var effect in component.UnsafeOilVolumeEffects)
                         {
-                            //TODO verify this doesnt make game explode
-                            // Let the effect system handle conditions and application
-                            _entityEffects.TryApplyEffect(
-                                target: uid,              // The deep fryer itself
-                                effect: effect,
-                                //sussy scaling, set to 1 if its borked
-                                scale: reagent.Quantity.Float(),  // Use reagent quantity as scale
-                                user: null                // No specific user caused this
-                            );
+                            if (!effect.ShouldApply(effectsArgs, _random))
+                                continue;
+                            effect.Effect(effectsArgs);
                         }
 
                     }

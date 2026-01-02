@@ -20,8 +20,10 @@ public sealed partial class DeepFryerSystem
                component.Storage.ContainedEntities.Count < component.StorageMaxEntities;
     }
 
+    //Add a damage trigger here if youre alive and too big to go in. getting "dunked"
     private bool TryInsertItem(EntityUid uid, DeepFryerComponent component, EntityUid user, EntityUid item)
     {
+        // if it is not an item, return false (you cant insert that!)
         if (!HasComp<ItemComponent>(item))
         {
             _popup.PopupEntity(
@@ -31,6 +33,7 @@ public sealed partial class DeepFryerSystem
             return false;
         }
 
+        //If it has a Storage Component, it cant fit?
         if (HasComp<StorageComponent>(item))
         {
             _popupSystem.PopupEntity(
